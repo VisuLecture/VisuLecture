@@ -110,7 +110,7 @@
                                 <div class="student-toggle">
                                     <RadzenSelectBar TValue="int" Size="ButtonSize.Medium" @bind-Value="@selectedStudentMenu" class="custom-toggle">
                                         <Items>
-                                            <RadzenSelectBarItem Value="1" Text="➕ Inscrire" />
+                                            <RadzenSelectBarItem Value="1" Text="@(model.LastName != "" ? "✏️ Modifier" : "➕ Inscrire")" />
                                             <RadzenSelectBarItem Value="2" Text="👥 Enregistrés" />
                                         </Items>
                                     </RadzenSelectBar>
@@ -220,8 +220,16 @@
                                                 
                                                 @if (studentId == student.Id)
                                                 {
+                                                    <div class="student-selected-badge" title="Étudiant sélectionné">
+                                                        <RadzenIcon Icon="check" Style="font-size: 1rem; color: white;" />
+                                                    </div>
+                                                    
                                                     <div class="student-actions-selected">
-                                                        <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="✓ Sélectionné" class="selected-badge" />
+                                                        <RadzenButton Click="args => UnselectStudent()"  
+                                                                      ButtonStyle="ButtonStyle.Primary"
+                                                                      Size="ButtonSize.Small"
+                                                                      class="btn-select"> Désélectionner
+                                                        </RadzenButton>
                                                         <RadzenButton Click="args => ModifyStudent(student)" 
                                                                     ButtonStyle="ButtonStyle.Secondary"
                                                                     Size="ButtonSize.Small"
@@ -1314,6 +1322,14 @@
     {
         studentId = args.Id;
         model = args;
+        OnChange();
+    }
+    
+    void UnselectStudent()
+    {
+        Student student = new Student();
+        studentId = student.Id;
+        model = student;
         OnChange();
     }
 

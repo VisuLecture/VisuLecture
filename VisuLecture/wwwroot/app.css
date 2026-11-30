@@ -167,3 +167,20 @@ h1:focus {
     top: 0;
     pointer-events: none; /* pour que la souris passe au travers */
 }
+
+.student-select-card {
+    position: relative;
+}
+
+.student-selected-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #22c55e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
