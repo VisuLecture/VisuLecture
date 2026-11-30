@@ -32,6 +32,24 @@
         </div>
     </section>
 
+    @if (quality != null && quality.Verdict != "ok")
+    {
+        var bad = quality.Verdict == "bad";
+        <section class="quality-banner" style="margin: 16px auto; max-width: 1200px; padding: 14px 18px; border-radius: 10px; border-left: 6px solid @(bad ? "#c62828" : "#ef6c00"); background: @(bad ? "#fdecea" : "#fff4e5"); color: #333;">
+            <strong>@(bad ? "Qualité du suivi : insuffisante" : "Qualité du suivi : à vérifier")</strong>
+            <span> — les résultats ci-dessous @(bad ? "sont probablement peu fiables." : "peuvent être imprécis.")</span>
+            <ul style="margin: 8px 0 0 18px;">
+                @foreach (var r in quality.Reasons) { <li>@r</li> }
+            </ul>
+            @if (quality.Advice.Count > 0)
+            {
+                <div style="margin-top: 8px;"><em>Pour améliorer :</em>
+                    <ul style="margin: 4px 0 0 18px;">@foreach (var a in quality.Advice) { <li>@a</li> }</ul>
+                </div>
+            }
+        </section>
+    }
+
     <!-- Controls Section -->
     <section class="controls-section">
         <div class="section-container">
@@ -270,6 +288,25 @@
     [Parameter] public string readingId { get; set; }
     
     private Reading reading;
+    private QualityInfo? quality;
+
+    private class QualityInfo
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("verdict")] public string Verdict { get; set; } = "ok";
+        [System.Text.Json.Serialization.JsonPropertyName("reasons")] public List<string> Reasons { get; set; } = new();
+        [System.Text.Json.Serialization.JsonPropertyName("advice")] public List<string> Advice { get; set; } = new();
+    }
+
+    private void LoadQuality()
+    {
+        try
+        {
+            var path = "records/" + readingId + "/quality.json";
+            if (File.Exists(path))
+                quality = System.Text.Json.JsonSerializer.Deserialize<QualityInfo>(File.ReadAllText(path));
+        }
+        catch { quality = null; }   // le rapport de qualité est optionnel
+    }
     private Student showedStudent;
     private TextRecord textRecord;
     
@@ -433,6 +470,7 @@
         
         showedStudent = reading.Student;
         textRecord = reading.TextRecord;
+        LoadQuality();
         
         var csvRaw = "records/" + readingId + "/raw.csv";
         var csvCleaned = "records/" + readingId + "/cleaned.csv";

@@ -106,6 +106,63 @@ def process(points, words, sg=True):
                              line=path + 1, jump=jump.astype(int), saccade=sacc))
 
 
+# --- Contrôle qualité de la lecture ------------------------------------------------------------
+SCREEN_W, SCREEN_H = 1920, 1080
+OFF_WARN, OFF_BAD = 0.25, 0.60          # part des points bruts hors écran (tolérance 10 %)
+RETURNS_WARN, RETURNS_BAD = 0.75, 0.40  # part des retours à la ligne visibles dans le brut
+RETURN_DROP = 0.25                      # chute de x minimale (fraction de la largeur du texte)
+
+def assess_reading(raw, out, words):
+    """Qualité de la lecture à partir du regard BRUT : hors-écran et structure en dents de scie."""
+    x, y = raw.x.to_numpy(float), raw.y.to_numpy(float)
+    mx, my = 0.1 * SCREEN_W, 0.1 * SCREEN_H
+    off = float(((x < -mx) | (x > SCREEN_W + mx) | (y < -my) | (y > SCREEN_H + my)).mean())
+    n_lines = words["ligne"].nunique()
+    text_w = float((words.x + words.largeur).max() - words.x.min())
+    ln = out.line.to_numpy()
+    bounds = np.where(np.diff(ln) > 0)[0] + 1
+    drops = [float(np.median(x[max(0, i - 8):i]) - np.median(x[i:i + 8])) for i in bounds]
+    seen = sum(d > RETURN_DROP * text_w for d in drops)
+    returns = seen / max(1, n_lines - 1)
+    reasons = []
+    if off > OFF_BAD:
+        verdict = "bad"
+        reasons.append(f"{off:.0%} des points de regard sont hors de l'écran : la posture ou la position de l'élève a "
+                       "probablement changé entre la calibration et la lecture.")
+    elif returns < RETURNS_BAD:
+        verdict = "bad"
+        reasons.append(f"Seulement {seen} retour(s) à la ligne sur {n_lines - 1} visible(s) dans le regard : "
+                       "le suivi ligne par ligne n'est pas fiable.")
+    elif off > OFF_WARN or returns < RETURNS_WARN:
+        verdict = "warn"
+        reasons.append(f"Suivi partiel : {off:.0%} de points hors écran, {seen}/{n_lines - 1} retours à la ligne visibles.")
+    else:
+        verdict = "ok"
+    return dict(verdict=verdict, off_screen=round(off, 3), returns_seen=int(seen), returns_expected=int(n_lines - 1),
+                points=int(len(raw)), reasons=reasons)
+
+ADVICE = ["Refaire la calibration : élève face à la caméra, éclairage de face, visage entier visible.",
+          "Demander à l'élève de rester immobile (même distance et même posture) entre la calibration et la lecture.",
+          "Fixer la caméra (pas de bascule d'écran) et éviter les lunettes qui reflètent."]
+
+def write_quality(raw, out, words, cleaned_path):
+    import json, os
+    d = os.path.dirname(os.path.abspath(cleaned_path))
+    calib = {}
+    cp = os.path.join(d, "quality_calibration.json")
+    if os.path.exists(cp):
+        try: calib = json.load(open(cp, encoding="utf-8"))
+        except Exception: calib = {}
+    rd = assess_reading(raw, out, words)
+    rank = {"ok": 0, "warn": 1, "bad": 2}
+    verdict = max([rd["verdict"], calib.get("verdict", "ok")], key=rank.get)
+    rep = dict(verdict=verdict, reasons=calib.get("reasons", []) + rd["reasons"], advice=ADVICE if verdict != "ok" else [],
+               calibration={k: calib[k] for k in ("verdict", "error_median_px", "error_median_rel") if k in calib}, reading=rd)
+    with open(os.path.join(d, "quality.json"), "w", encoding="utf-8") as f:
+        json.dump(rep, f, ensure_ascii=False, indent=1)
+    return rep
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -124,6 +181,11 @@ def main():
     o.assign(x=o["xs"])[cols].to_csv(a.smoothedBoth, index=False)                       # x lissé, y calé sur la ligne
     o[cols].to_csv(a.smoothedY, index=False)                                         # x recalé, y calé sur la ligne
     print(f"{len(o)} points, {nl} lignes, {int(o.jump.sum())} points de retour à la ligne")
+    try:
+        q = write_quality(pts, o, words, a.cleaned)
+        print(f"QUALITE: {q['verdict']}", *q["reasons"], sep="\n  - " if q["reasons"] else "")
+    except Exception as e:                       # ne doit jamais faire échouer le nettoyage
+        print("Rapport de qualité impossible :", e)
 
 if __name__ == "__main__":
     main()
